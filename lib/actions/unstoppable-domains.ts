@@ -1,5 +1,9 @@
 import "server-only"
+import { formatsByName } from "@ensdomains/address-encoder"
 import { Resolution } from "@unstoppabledomains/resolution"
+import { createPublicClient, getAddress, http } from "viem"
+import { mainnet } from "viem/chains"
+import { normalize } from "viem/ens"
 import { withTimeout } from "@/lib/with-timeout"
 
 // The resolution library takes no timeout and queries several RPC endpoints.
@@ -9,12 +13,16 @@ export const RESOLUTION_TIMEOUT_MS = 15_000
 // NEXT_PUBLIC_INFURA_API_KEY is kept as a fallback for existing deployments.
 const INFURA_API_KEY = process.env.INFURA_API_KEY || process.env.NEXT_PUBLIC_INFURA_API_KEY
 
+// ENS goes through viem, which reads the Universal Resolver and follows CCIP-Read.
+// The resolution library reads the ENSv1 registry directly, so it can't see ENSv2,
+// offchain or wildcard names.
+const ensClient = createPublicClient({
+  chain: mainnet,
+  transport: http(`https://mainnet.infura.io/v3/${INFURA_API_KEY}`),
+})
+
 const resolution = new Resolution({
   sourceConfig: {
-    ens: {
-      network: "mainnet",
-      url: `https://mainnet.infura.io/v3/${INFURA_API_KEY}`,
-    },
     uns: {
       locations: {
         Layer1: {
@@ -34,9 +42,29 @@ const resolution = new Resolution({
   },
 })
 
+const resolveEnsName = async (domain: string, ticker: string) => {
+  const name = normalize(domain)
+  const symbol = ticker.toUpperCase()
+  if (symbol === "ETH") {
+    return ensClient.getEnsAddress({ name })
+  }
+
+  const format = formatsByName[symbol]
+  if (!format) {
+    throw new Error(`${ticker} is not supported`)
+  }
+  // Records for other coins come back as raw bytes, in the coin's own binary format.
+  const record = await ensClient.getEnsAddress({ coinType: BigInt(format.coinType), name })
+  return record && format.encoder(Buffer.from(record.slice(2), "hex"))
+}
+
+const lookUpAddress = async (address: string) =>
+  (await ensClient.getEnsName({ address: getAddress(address) })) ?? (await resolution.reverse(address))
+
 export const resolveDomain = async (domain: string, ticker = "ETH") => {
+  const name = domain.trim().toLowerCase()
   const address = await withTimeout(
-    resolution.addr(domain, ticker),
+    name.endsWith(".eth") ? resolveEnsName(name, ticker) : resolution.addr(domain, ticker),
     RESOLUTION_TIMEOUT_MS,
     `Resolving ${domain} timed out. Try again later.`
   )
@@ -45,7 +73,7 @@ export const resolveDomain = async (domain: string, ticker = "ETH") => {
 
 export const resolveAddress = async (address: string) => {
   const domain = await withTimeout(
-    resolution.reverse(address),
+    lookUpAddress(address),
     RESOLUTION_TIMEOUT_MS,
     `Resolving ${address} timed out. Try again later.`
   )
