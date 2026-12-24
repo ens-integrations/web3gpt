@@ -1,8 +1,7 @@
 import "server-only"
 import { formatsByName } from "@ensdomains/address-encoder"
 import { Resolution } from "@unstoppabledomains/resolution"
-import type { Address } from "viem"
-import { createPublicClient, http } from "viem"
+import { createPublicClient, getAddress, http } from "viem"
 import { mainnet } from "viem/chains"
 import { normalize } from "viem/ens"
 import { withTimeout } from "@/lib/with-timeout"
@@ -60,7 +59,7 @@ const resolveEnsName = async (domain: string, ticker: string) => {
 }
 
 const lookUpAddress = async (address: string) =>
-  (await ensClient.getEnsName({ address: address as Address })) ?? (await resolution.reverse(address))
+  (await ensClient.getEnsName({ address: getAddress(address) })) ?? (await resolution.reverse(address))
 
 export const resolveDomain = async (domain: string, ticker = "ETH") => {
   const name = domain.trim().toLowerCase()

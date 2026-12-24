@@ -61,4 +61,9 @@ describe("ENS resolution", () => {
     expect(await resolveAddress(ADDRESS)).toBe("vitalik.eth")
     expect(calledContracts).toEqual([universalResolver])
   })
+
+  test("rejects an address that is not an Ethereum one without a request", async () => {
+    await expect(resolveAddress("bc1qnwtkevr4pyzrh4z29x20vxxv4gug04d2k4aw4n")).rejects.toThrow("is invalid")
+    expect(calledContracts).toEqual([])
+  })
 })
